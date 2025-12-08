@@ -2,7 +2,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from database import connect_to_mongo, close_mongo_connection
-from routes import auth_router, sensor_data_router, predictions_router, alerts_router
+from routes import auth_router, sensor_data_router, predictions_router, alerts_router, thresholds_router
 from websocket import manager
 from ml import load_model
 from auth import decode_token
@@ -10,12 +10,9 @@ from auth import decode_token
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifecycle events"""
-    # Startup
     await connect_to_mongo()
     load_model()
     yield
-    # Shutdown
     await close_mongo_connection()
 
 
@@ -26,10 +23,10 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS middleware
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # В продакшене указать конкретные домены
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -40,6 +37,7 @@ app.include_router(auth_router)
 app.include_router(sensor_data_router)
 app.include_router(predictions_router)
 app.include_router(alerts_router)
+app.include_router(thresholds_router)
 
 
 @app.get("/")
@@ -56,11 +54,9 @@ async def root():
 async def health_check():
     """Health check эндпоинт"""
     try:
-        # Проверка подключения к MongoDB
         from database import get_database
         db = get_database()
         if db is not None:
-            # Проверяем подключение
             await db.command('ping')
             db_status = "connected"
         else:
@@ -82,7 +78,6 @@ async def websocket_endpoint(
 ):
     """WebSocket эндпоинт для real-time обновлений"""
     try:
-        # Проверка токена
         payload = decode_token(token)
         user_id = payload.get("sub")
 
@@ -94,10 +89,8 @@ async def websocket_endpoint(
 
         try:
             while True:
-                # Ожидание сообщений от клиента (keepalive)
                 data = await websocket.receive_text()
 
-                # Можно обрабатывать команды от клиента
                 if data == "ping":
                     await websocket.send_json({"type": "pong"})
 

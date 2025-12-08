@@ -59,8 +59,63 @@ async def get_recent_data(user_id: str, hours=1):
     return data
 
 
+async def get_user_thresholds(user_id: str):
+    """Получение порогов пользователя"""
+    db = get_database()
+    thresholds_collection = db["user_thresholds"]
+
+    thresholds = await thresholds_collection.find_one({"user_id": user_id})
+
+    if not thresholds:
+        # Возвращаем пороги по умолчанию
+        return {
+            "temperature": {
+                "min_normal": 20.0, "max_normal": 28.0,
+                "min_warning": 15.0, "max_warning": 32.0,
+                "min_critical": 10.0, "max_critical": 40.0
+            },
+            "ph": {
+                "min_normal": 6.5, "max_normal": 8.5,
+                "min_warning": 6.0, "max_warning": 9.0,
+                "min_critical": 5.5, "max_critical": 9.5
+            },
+            "dissolved_oxygen": {
+                "min_normal": 5.0, "max_normal": 20.0,
+                "min_warning": 3.0, "max_warning": 20.0,
+                "min_critical": 2.0, "max_critical": 20.0
+            },
+            "ammonia": {
+                "min_normal": 0.0, "max_normal": 0.5,
+                "min_warning": 0.0, "max_warning": 1.0,
+                "min_critical": 0.0, "max_critical": 2.0
+            }
+        }
+
+    return {
+        "temperature": thresholds.get("temperature"),
+        "ph": thresholds.get("ph"),
+        "dissolved_oxygen": thresholds.get("dissolved_oxygen"),
+        "ammonia": thresholds.get("ammonia")
+    }
+
+
+def check_value_against_thresholds(value: float, threshold_scale: dict) -> str:
+    """Проверка значения по шкале порогов"""
+    # Проверка критических значений
+    if value < threshold_scale["min_critical"] or value > threshold_scale["max_critical"]:
+        return "critical"
+    # Проверка предупреждающих значений
+    elif value < threshold_scale["min_warning"] or value > threshold_scale["max_warning"]:
+        return "warning"
+    # Проверка нормальных значений
+    elif value < threshold_scale["min_normal"] or value > threshold_scale["max_normal"]:
+        return "warning"
+    else:
+        return "normal"
+
+
 async def make_prediction(user_id: str):
-    """Выполнение прогноза"""
+    """Выполнение прогноза с использованием настраиваемых порогов"""
     global _model, _scaler
 
     # Проверка, что модель загружена
@@ -75,6 +130,9 @@ async def make_prediction(user_id: str):
     if len(recent_data) < 12:
         print(f"Недостаточно данных для прогноза: {len(recent_data)}/12")
         return None
+
+    # Получаем пороги пользователя
+    user_thresholds = await get_user_thresholds(user_id)
 
     # Подготовка данных
     features = ['temperature', 'ph', 'dissolved_oxygen', 'ammonia']
@@ -91,28 +149,42 @@ async def make_prediction(user_id: str):
     has_anomaly = prediction > 0.5
     confidence = float(prediction) if has_anomaly else float(1 - prediction)
 
-    # Определение типа аномалии (простая эвристика)
-    anomaly_type = None
+    # Получаем последние значения
+    last_values = recent_data[-1]
     predicted_values = {
-        'temperature': recent_data[-1]['temperature'],
-        'ph': recent_data[-1]['ph'],
-        'dissolved_oxygen': recent_data[-1]['dissolved_oxygen'],
-        'ammonia': recent_data[-1]['ammonia']
+        'temperature': last_values['temperature'],
+        'ph': last_values['ph'],
+        'dissolved_oxygen': last_values['dissolved_oxygen'],
+        'ammonia': last_values['ammonia']
     }
 
-    if has_anomaly:
-        # Определяем, какой параметр вышел за норму
-        last_values = recent_data[-1]
-        if last_values['temperature'] < 20 or last_values['temperature'] > 28:
-            anomaly_type = "temperature"
-        elif last_values['ph'] < 6.5 or last_values['ph'] > 8.5:
-            anomaly_type = "ph"
-        elif last_values['dissolved_oxygen'] < 5:
-            anomaly_type = "dissolved_oxygen"
-        elif last_values['ammonia'] > 0.5:
-            anomaly_type = "ammonia"
-        else:
-            anomaly_type = "unknown"
+    # Проверка значений по настраиваемым порогам
+    threshold_violations = {}
+    severity_levels = []
+    anomaly_type = None
+
+    for param in features:
+        param_value = predicted_values[param]
+        param_threshold = user_thresholds[param]
+        severity = check_value_against_thresholds(param_value, param_threshold)
+
+        if severity != "normal":
+            threshold_violations[param] = severity
+            severity_levels.append(severity)
+
+            # Определяем основной тип аномалии (первый критический или предупреждающий)
+            if anomaly_type is None:
+                anomaly_type = param
+
+    # Определение общего уровня серьезности
+    if "critical" in severity_levels:
+        overall_severity = "critical"
+        has_anomaly = True
+    elif "warning" in severity_levels:
+        overall_severity = "warning"
+        has_anomaly = True
+    else:
+        overall_severity = "normal"
 
     # Сохранение прогноза в БД
     db = get_database()
@@ -128,7 +200,9 @@ async def make_prediction(user_id: str):
         "has_anomaly": has_anomaly,
         "anomaly_type": anomaly_type,
         "predicted_values": predicted_values,
-        "confidence": confidence
+        "confidence": confidence,
+        "severity_level": overall_severity,
+        "threshold_violations": threshold_violations if threshold_violations else None
     }
 
     result = await predictions_collection.insert_one(prediction_doc)
@@ -136,7 +210,7 @@ async def make_prediction(user_id: str):
 
     # Если обнаружена аномалия, создаём алерт
     if has_anomaly:
-        await create_alert(user_id, anomaly_type, predicted_values, confidence)
+        await create_alert(user_id, anomaly_type, predicted_values, confidence, overall_severity, threshold_violations)
 
     # Отправляем через WebSocket
     await broadcast_to_user(user_id, "new_prediction", {
@@ -144,39 +218,75 @@ async def make_prediction(user_id: str):
         "has_anomaly": has_anomaly,
         "anomaly_type": anomaly_type,
         "confidence": confidence,
+        "severity_level": overall_severity,
+        "threshold_violations": threshold_violations,
         "timestamp": prediction_time.isoformat()
     })
 
     return prediction_doc
 
 
-async def create_alert(user_id: str, anomaly_type: str, values: dict, confidence: float):
-    """Создание алерта при обнаружении аномалии"""
+async def create_alert(user_id: str, anomaly_type: str, values: dict, confidence: float, overall_severity: str, threshold_violations: dict):
+    """Создание алерта при обнаружении аномалии с учетом настраиваемых порогов"""
     db = get_database()
     alerts_collection = db["alerts"]
 
-    severity = "high" if confidence > 0.8 else "medium"
+    # Определение severity для алерта
+    severity_map = {
+        "critical": "high",
+        "warning": "medium",
+        "normal": "low"
+    }
+    severity = severity_map.get(overall_severity, "medium")
 
-    messages = {
-        "temperature": f"⚠️ Аномальная температура: {values['temperature']:.1f}°C",
-        "ph": f"⚠️ Аномальный уровень pH: {values['ph']:.1f}",
-        "dissolved_oxygen": f"⚠️ Низкий уровень кислорода: {values['dissolved_oxygen']:.1f} мг/л",
-        "ammonia": f"⚠️ Высокий уровень аммиака: {values['ammonia']:.2f} мг/л",
-        "unknown": "⚠️ Обнаружена аномалия в параметрах воды"
+    # Формирование сообщения с учетом нарушенных порогов
+    violation_messages = []
+    severity_icons = {
+        "critical": "🚨",
+        "warning": "⚠️",
+        "normal": "ℹ️"
     }
 
-    message = messages.get(anomaly_type, messages["unknown"])
+    for param, param_severity in threshold_violations.items():
+        icon = severity_icons.get(param_severity, "⚠️")
+        param_names = {
+            "temperature": "Температура",
+            "ph": "pH",
+            "dissolved_oxygen": "Кислород",
+            "ammonia": "Аммиак"
+        }
+        param_units = {
+            "temperature": "°C",
+            "ph": "",
+            "dissolved_oxygen": "мг/л",
+            "ammonia": "мг/л"
+        }
+
+        param_name = param_names.get(param, param)
+        param_unit = param_units.get(param, "")
+        param_value = values.get(param, 0)
+
+        violation_messages.append(
+            f"{icon} {param_name}: {param_value:.2f}{param_unit} ({param_severity.upper()})"
+        )
+
+    if violation_messages:
+        message = "Обнаружены нарушения порогов:\n" + "\n".join(violation_messages)
+    else:
+        message = "⚠️ Обнаружена аномалия в параметрах воды"
 
     alert_doc = {
         "user_id": user_id,
         "timestamp": datetime.utcnow(),
-        "alert_type": "anomaly_detected",
+        "alert_type": "threshold_violation",
         "severity": severity,
         "message": message,
         "details": {
             "anomaly_type": anomaly_type,
             "values": values,
-            "confidence": confidence
+            "confidence": confidence,
+            "severity_level": overall_severity,
+            "threshold_violations": threshold_violations
         },
         "is_read": False
     }
@@ -188,6 +298,8 @@ async def create_alert(user_id: str, anomaly_type: str, values: dict, confidence
         "id": str(result.inserted_id),
         "message": message,
         "severity": severity,
+        "severity_level": overall_severity,
+        "threshold_violations": threshold_violations,
         "timestamp": alert_doc["timestamp"].isoformat()
     })
 

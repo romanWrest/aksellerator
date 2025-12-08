@@ -1,390 +1,523 @@
-# Настройка Docker для AquaGuard
-
-## Установка Docker
-
-### Windows
-
-#### Вариант 1: Docker Desktop (Рекомендуется)
-
-1. **Скачать Docker Desktop**
-   - Перейдите: https://www.docker.com/products/docker-desktop/
-   - Скачайте версию для Windows
-
-2. **Установить**
-   - Запустите установщик
-   - Следуйте инструкциям
-   - Выберите WSL 2 backend (рекомендуется)
-
-3. **Запустить Docker Desktop**
-   - Найдите Docker Desktop в меню Пуск
-   - Дождитесь запуска (индикатор станет зеленым)
-
-4. **Проверить установку**
-```cmd
-docker --version
-docker-compose --version
-```
-
-#### Вариант 2: Docker без Docker Desktop (для Windows Server)
-
-```powershell
-# В PowerShell от администратора
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/microsoft/Windows-Containers/Main/helpful_tools/Install-DockerCE/install-docker-ce.ps1" -o install-docker-ce.ps1
-.\install-docker-ce.ps1
-```
-
-### macOS
-
-```bash
-# Скачать с официального сайта
-# https://www.docker.com/products/docker-desktop/
-
-# Или через Homebrew
-brew install --cask docker
-```
-
-Запустите Docker Desktop из Applications.
-
-### Linux (Ubuntu/Debian)
-
-```bash
-# Удалить старые версии
-sudo apt-get remove docker docker-engine docker.io containerd runc
-
-# Установить зависимости
-sudo apt-get update
-sudo apt-get install ca-certificates curl gnupg lsb-release
-
-# Добавить ключ GPG
-sudo mkdir -p /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-
-# Добавить репозиторий
-echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
-  $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-# Установить Docker
-sudo apt-get update
-sudo apt-get install docker-ce docker-ce-cli containerd.io docker-compose-plugin
-
-# Добавить пользователя в группу docker
-sudo usermod -aG docker $USER
-
-# Перелогиниться или выполнить
-newgrp docker
-
-# Проверить
-docker --version
-docker compose version
-```
-
-## Запуск AquaGuard с Docker
-
-### Способ 1: С использованием Makefile (Рекомендуется)
-
-```bash
-cd aqua-guard
-
-# Посмотреть все команды
-make help
-
-# Собрать и запустить
-make build
-make up
-
-# Или одной командой
-make build && make up
-```
-
-### Способ 2: Docker Compose напрямую
-
-```bash
-cd aqua-guard
-
-# Собрать образы
-docker-compose build
-
-# Запустить все сервисы
-docker-compose up -d
-
-# Посмотреть логи
-docker-compose logs -f
-```
-
-### Способ 3: Пошагово
-
-```bash
-# 1. Собрать backend образ
-docker-compose build backend
-
-# 2. Запустить MongoDB
-docker-compose up -d mongodb
-
-# 3. Дождаться готовности MongoDB
-docker-compose logs -f mongodb
-# Ctrl+C когда увидите "Waiting for connections"
-
-# 4. Запустить backend
-docker-compose up -d backend
-
-# 5. Запустить Mongo Express (опционально)
-docker-compose up -d mongo-express
-```
-
-## После запуска
-
-### Проверка статуса
-
-```bash
-# Статус всех контейнеров
-docker-compose ps
-
-# Должно быть примерно так:
-# NAME                    STATUS
-# aquaguard-backend       Up (healthy)
-# aquaguard-mongodb       Up (healthy)
-# aquaguard-mongo-express Up
-```
-
-### Доступ к сервисам
-
-- **Backend API**: http://localhost:8000
-- **API Docs**: http://localhost:8000/docs
-- **Health Check**: http://localhost:8000/health
-- **Mongo Express**: http://localhost:8081 (admin/admin123)
-
-### Просмотр логов
-
-```bash
-# Все сервисы
-docker-compose logs -f
-
-# Только backend
-docker-compose logs -f backend
-
-# Последние 100 строк
-docker-compose logs --tail=100 backend
-```
-
-## Первый запуск
-
-При первом запуске backend автоматически:
-
-1. Ждет подключения MongoDB (~5-10 сек)
-2. Проверяет наличие ML модели
-3. Если модели нет - генерирует данные (~10 сек)
-4. Обучает модель (~20-30 сек)
-5. Запускает API сервер
-
-**Общее время**: ~40-60 секунд
-
-Следите за прогрессом:
-```bash
-docker-compose logs -f backend
-```
-
-Вы увидите:
-```
-backend  | ==========================================
-backend  | AquaGuard Backend - Инициализация
-backend  | ==========================================
-backend  | Ожидание подключения к MongoDB...
-backend  | ✅ MongoDB подключен
-backend  | Проверка ML модели...
-backend  | ⚠️  ML модель не найдена. Начинаю обучение...
-backend  | Сгенерировано 10000 записей...
-backend  | Модель обучена с точностью 100%
-backend  | ✅ ML модель готова
-backend  | Запуск AquaGuard Backend...
-backend  | INFO:     Started server process
-```
-
-## Тестирование
-
-```bash
-# Способ 1: Через Makefile
-make test
-
-# Способ 2: Прямо в контейнере
-docker-compose exec backend python test_api.py
-
-# Способ 3: Локально через curl
-curl http://localhost:8000/health
-```
-
-## Остановка и очистка
-
-```bash
-# Остановить сервисы (данные сохранятся)
-docker-compose down
-
-# Или
-make down
-
-# Остановить и удалить volumes (БД будет очищена!)
-docker-compose down -v
-
-# Или
-make clean
-
-# Удалить всё (включая образы)
-docker-compose down -v --rmi all
-
-# Или
-make clean-all
-```
-
-## Troubleshooting
-
-### Docker Desktop не запускается
-
-**Windows:**
-1. Включите WSL 2:
-```powershell
-wsl --install
-wsl --set-default-version 2
-```
-2. Включите виртуализацию в BIOS
-3. Перезагрузите компьютер
-4. Запустите Docker Desktop
-
-**macOS:**
-- Проверьте, что Docker Desktop в Applications
-- Дайте разрешения в System Preferences
-
-### "Cannot connect to Docker daemon"
-
-```bash
-# Linux - запустить службу
-sudo systemctl start docker
-
-# Windows/macOS - запустить Docker Desktop
-```
-
-### Порты заняты
-
-Если порт 8000 или 27017 уже используется:
-
-1. Найдите процесс:
-```bash
-# Windows
-netstat -ano | findstr :8000
-
-# macOS/Linux
-lsof -i :8000
-```
-
-2. Измените порт в `docker-compose.yml`:
-```yaml
-services:
-  backend:
-    ports:
-      - "8001:8000"  # Изменить локальный порт на 8001
-```
-
-### Контейнер не стартует
-
-```bash
-# Посмотреть логи
-docker-compose logs backend
-
-# Пересоздать контейнер
-docker-compose up -d --force-recreate backend
-
-# Пересобрать образ
-docker-compose build --no-cache backend
-docker-compose up -d backend
-```
-
-### Backend зависает на "Ожидание MongoDB"
-
-```bash
-# Проверить статус MongoDB
-docker-compose ps mongodb
-
-# Посмотреть логи MongoDB
-docker-compose logs mongodb
-
-# Перезапустить MongoDB
-docker-compose restart mongodb
-```
-
-### Модель не обучается
-
-```bash
-# Зайти в контейнер
-docker-compose exec backend bash
-
-# Обучить вручную
-python ml/trainer_simple.py
-
-# Проверить файлы
-ls -la ml/
-
-# Выйти
-exit
-```
-
-## Обновление приложения
-
-```bash
-# 1. Остановить
-docker-compose down
-
-# 2. Обновить код (например, git pull)
-git pull
-
-# 3. Пересобрать
-docker-compose build
-
-# 4. Запустить
-docker-compose up -d
-```
-
-## Полезные команды
-
-```bash
-# Статистика использования ресурсов
-docker stats
-
-# Информация о контейнерах
-docker-compose ps
-
-# Shell в backend контейнере
-docker-compose exec backend bash
-
-# MongoDB shell
-docker-compose exec mongodb mongosh aquaguard
-
-# Перезапуск конкретного сервиса
-docker-compose restart backend
-
-# Просмотр образов
-docker images
-
-# Удаление неиспользуемых образов
-docker image prune -a
-
-# Очистка всей системы Docker
-docker system prune -a --volumes
-```
-
-## Следующие шаги
-
-После успешного запуска:
-
-1. ✅ Проверьте API Docs: http://localhost:8000/docs
-2. ✅ Запустите тесты: `make test`
-3. ✅ Посмотрите данные в Mongo Express: http://localhost:8081
-4. ✅ Прочитайте DOCKER.md для продвинутых настроек
-5. ✅ Интегрируйте мобильное приложение
-
-## Альтернатива
-
-Если Docker не работает, используйте локальный запуск:
-- См. `START_WITHOUT_DOCKER.md`
+# 🐋 Инструкция по запуску AquaGuard с Docker
+
+## 📋 Содержание
+1. [Предварительные требования](#предварительные-требования)
+2. [Быстрый старт](#быстрый-старт)
+3. [Подробная инструкция](#подробная-инструкция)
+4. [Управление контейнерами](#управление-контейнерами)
+5. [Решение проблем](#решение-проблем)
+6. [Доступ к сервисам](#доступ-к-сервисам)
 
 ---
 
-**Нужна помощь?** См. полную документацию в `DOCKER.md`
+## Предварительные требования
+
+Перед началом работы убедитесь, что на вашем компьютере установлены:
+
+### Windows
+- **Docker Desktop** (версия 4.0 или выше)
+  - Скачать: https://www.docker.com/products/docker-desktop
+- **WSL 2** (для Windows 10/11)
+- **Git** (опционально, для клонирования репозитория)
+
+### Linux
+```bash
+# Установка Docker
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+
+# Установка Docker Compose
+sudo apt-get update
+sudo apt-get install docker-compose-plugin
+```
+
+### macOS
+- **Docker Desktop for Mac**
+  - Скачать: https://www.docker.com/products/docker-desktop
+
+---
+
+## Быстрый старт
+
+### 1. Клонирование репозитория (если еще не сделано)
+```bash
+git clone <your-repository-url>
+cd aqua-guard
+```
+
+### 2. Запуск всех сервисов одной командой
+```bash
+cd aqua-guard
+docker-compose up -d
+```
+
+### 3. Проверка статуса
+```bash
+docker-compose ps
+```
+
+### 4. Открыть приложение
+Откройте браузер и перейдите по адресу:
+- **Frontend (Admin Panel)**: http://localhost
+- **Backend API**: http://localhost/api
+- **API Documentation**: http://localhost/docs
+
+---
+
+## Подробная инструкция
+
+### Шаг 1: Подготовка проекта
+
+#### Windows (PowerShell/CMD)
+```cmd
+cd C:\Users\<YourUsername>\path\to\aqua-guard
+dir
+```
+
+#### Linux/macOS
+```bash
+cd /path/to/aqua-guard
+ls -la
+```
+
+Убедитесь, что присутствуют следующие файлы:
+- `docker-compose.yml`
+- `nginx.conf`
+- `admin-panel.html`
+- `backend/` (директория)
+
+### Шаг 2: Проверка конфигурации
+
+Проверьте файл `.env` в директории `backend/`:
+```bash
+# Windows
+type backend\.env
+
+# Linux/macOS
+cat backend/.env
+```
+
+Должен содержать:
+```env
+MONGO_URI=mongodb://mongodb:27017
+DATABASE_NAME=aquaguard
+JWT_SECRET=supersecretkey12345678901234567890123456789012
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=10080
+```
+
+### Шаг 3: Запуск контейнеров
+
+#### Запуск в фоновом режиме (рекомендуется)
+```bash
+docker-compose up -d
+```
+
+#### Запуск с отображением логов
+```bash
+docker-compose up
+```
+
+### Шаг 4: Ожидание инициализации
+
+Первый запуск может занять 2-5 минут, так как происходит:
+1. Загрузка Docker образов (MongoDB, Nginx)
+2. Сборка backend контейнера
+3. Установка Python зависимостей
+4. Инициализация ML моделей
+5. Подключение к базе данных
+
+Следите за логами:
+```bash
+docker-compose logs -f
+```
+
+Дождитесь сообщений:
+- `aquaguard-mongodb | ... [initandlisten] waiting for connections`
+- `aquaguard-backend | INFO: Application startup complete`
+- `aquaguard-frontend | ... start worker processes`
+
+### Шаг 5: Проверка работоспособности
+
+#### Проверка через Health Check
+```bash
+# Windows (PowerShell)
+curl http://localhost/health
+
+# Windows (CMD)
+curl http://localhost/health
+
+# Linux/macOS
+curl http://localhost/health
+```
+
+Ожидаемый ответ:
+```json
+{
+  "status": "healthy",
+  "service": "AquaGuard",
+  "database": "connected"
+}
+```
+
+#### Проверка всех контейнеров
+```bash
+docker-compose ps
+```
+
+Все сервисы должны быть в статусе `Up (healthy)`:
+```
+NAME                    STATUS
+aquaguard-backend       Up (healthy)
+aquaguard-frontend      Up (healthy)
+aquaguard-mongodb       Up (healthy)
+```
+
+---
+
+## Управление контейнерами
+
+### Просмотр логов
+
+#### Все сервисы
+```bash
+docker-compose logs -f
+```
+
+#### Конкретный сервис
+```bash
+# Backend
+docker-compose logs -f backend
+
+# MongoDB
+docker-compose logs -f mongodb
+
+# Frontend
+docker-compose logs -f frontend
+```
+
+#### Последние N строк
+```bash
+docker-compose logs --tail=50 backend
+```
+
+### Перезапуск сервисов
+
+#### Перезапуск всех сервисов
+```bash
+docker-compose restart
+```
+
+#### Перезапуск конкретного сервиса
+```bash
+docker-compose restart backend
+```
+
+### Остановка контейнеров
+
+#### Остановка без удаления
+```bash
+docker-compose stop
+```
+
+#### Остановка с удалением контейнеров
+```bash
+docker-compose down
+```
+
+#### Остановка с удалением всех данных (ОСТОРОЖНО!)
+```bash
+docker-compose down -v
+```
+
+### Пересборка образов
+
+Если изменили код, пересоберите образы:
+```bash
+# Пересборка и перезапуск
+docker-compose up -d --build
+
+# Только backend
+docker-compose up -d --build backend
+```
+
+### Очистка системы
+
+#### Удаление неиспользуемых образов
+```bash
+docker system prune
+```
+
+#### Полная очистка (ОСТОРОЖНО!)
+```bash
+docker system prune -a --volumes
+```
+
+---
+
+## Доступ к сервисам
+
+### Frontend (Веб-интерфейс)
+- **URL**: http://localhost
+- **Порт**: 80
+- **Описание**: Админ-панель для мониторинга качества воды
+
+### Backend API
+- **URL**: http://localhost/api
+- **Прямой доступ**: http://localhost:8000 (если пробросить порт)
+- **Порт**: 8000 (внутри контейнера)
+- **Описание**: RESTful API для работы с данными
+
+### API Documentation
+- **Swagger UI**: http://localhost/docs
+- **ReDoc**: http://localhost/redoc
+- **OpenAPI Schema**: http://localhost/openapi.json
+
+### MongoDB
+- **Host**: localhost
+- **Порт**: 27017
+- **База данных**: aquaguard
+- **Подключение**: `mongodb://localhost:27017/aquaguard`
+
+Подключение через MongoDB Compass:
+```
+mongodb://localhost:27017
+```
+
+### WebSocket
+- **URL**: ws://localhost/ws
+- **Требуется**: JWT токен в query параметре
+- **Пример**: `ws://localhost/ws?token=<your-jwt-token>`
+
+---
+
+## Решение проблем
+
+### Проблема: Порт уже занят
+
+**Ошибка**: `Error: Bind for 0.0.0.0:80 failed: port is already allocated`
+
+**Решение**:
+1. Найдите процесс, использующий порт:
+   ```bash
+   # Windows
+   netstat -ano | findstr :80
+
+   # Linux/macOS
+   lsof -i :80
+   ```
+
+2. Измените порт в `docker-compose.yml`:
+   ```yaml
+   frontend:
+     ports:
+       - "8080:80"  # Вместо 80:80
+   ```
+
+3. Доступ будет по адресу: http://localhost:8080
+
+### Проблема: Backend не стартует
+
+**Ошибка**: Backend контейнер постоянно перезапускается
+
+**Решение**:
+1. Проверьте логи:
+   ```bash
+   docker-compose logs backend
+   ```
+
+2. Проверьте подключение к MongoDB:
+   ```bash
+   docker-compose exec backend python -c "from database import connect_to_mongo; import asyncio; asyncio.run(connect_to_mongo())"
+   ```
+
+3. Пересоберите образ:
+   ```bash
+   docker-compose build --no-cache backend
+   docker-compose up -d backend
+   ```
+
+### Проблема: MongoDB не инициализируется
+
+**Ошибка**: `aquaguard-backend | ERROR: could not connect to server`
+
+**Решение**:
+1. Убедитесь, что MongoDB запущен:
+   ```bash
+   docker-compose ps mongodb
+   ```
+
+2. Проверьте healthcheck:
+   ```bash
+   docker-compose exec mongodb mongosh --eval "db.adminCommand('ping')"
+   ```
+
+3. Удалите volumes и пересоздайте:
+   ```bash
+   docker-compose down -v
+   docker-compose up -d
+   ```
+
+### Проблема: Не работает WebSocket
+
+**Симптомы**: В браузере статус WebSocket показывает "отключен"
+
+**Решение**:
+1. Проверьте конфигурацию Nginx:
+   ```bash
+   docker-compose exec frontend cat /etc/nginx/conf.d/default.conf | grep -A 10 "location /ws"
+   ```
+
+2. Проверьте логи frontend:
+   ```bash
+   docker-compose logs frontend
+   ```
+
+3. Убедитесь, что используете правильный URL:
+   - Правильно: `ws://localhost/ws?token=...`
+   - Неправильно: `ws://localhost:8000/ws?token=...`
+
+### Проблема: Недостаточно памяти
+
+**Ошибка**: `Exit code 137` (Out of Memory)
+
+**Решение**:
+1. Увеличьте лимит памяти в Docker Desktop (Settings → Resources → Memory)
+2. Установите минимум 4GB RAM
+
+### Проблема: Медленная работа на Windows
+
+**Решение**:
+1. Убедитесь, что WSL 2 включен
+2. Переместите проект в WSL файловую систему:
+   ```bash
+   # В WSL терминале
+   cd ~
+   git clone <repo-url>
+   cd aqua-guard
+   docker-compose up -d
+   ```
+
+### Проблема: Ошибки прав доступа (Linux)
+
+**Ошибка**: `Permission denied`
+
+**Решение**:
+```bash
+# Добавьте пользователя в группу docker
+sudo usermod -aG docker $USER
+
+# Перелогиньтесь или выполните
+newgrp docker
+
+# Запустите без sudo
+docker-compose up -d
+```
+
+---
+
+## Дополнительные команды
+
+### Выполнение команд внутри контейнеров
+
+#### Bash в backend контейнере
+```bash
+docker-compose exec backend bash
+```
+
+#### Python в backend
+```bash
+docker-compose exec backend python
+```
+
+#### MongoDB shell
+```bash
+docker-compose exec mongodb mongosh aquaguard
+```
+
+### Резервное копирование данных
+
+#### Экспорт базы данных
+```bash
+docker-compose exec mongodb mongodump --db aquaguard --out /data/backup
+docker cp aquaguard-mongodb:/data/backup ./mongodb-backup
+```
+
+#### Импорт базы данных
+```bash
+docker cp ./mongodb-backup aquaguard-mongodb:/data/restore
+docker-compose exec mongodb mongorestore --db aquaguard /data/restore/aquaguard
+```
+
+### Мониторинг ресурсов
+
+```bash
+# Использование CPU/Memory
+docker stats
+
+# Только для проекта
+docker stats aquaguard-backend aquaguard-mongodb aquaguard-frontend
+```
+
+---
+
+## Переменные окружения
+
+Вы можете изменить настройки, отредактировав `backend/.env`:
+
+```env
+# MongoDB
+MONGO_URI=mongodb://mongodb:27017
+DATABASE_NAME=aquaguard
+
+# Security
+JWT_SECRET=your-very-secure-secret-key-here
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=10080  # 7 дней
+
+# Optional
+DEBUG=false
+LOG_LEVEL=info
+```
+
+После изменения перезапустите:
+```bash
+docker-compose restart backend
+```
+
+---
+
+## Production Deployment
+
+### Для продакшена измените:
+
+1. **JWT Secret** в `.env`:
+   ```env
+   JWT_SECRET=используйте_криптографически_безопасный_ключ_длиной_минимум_32_символа
+   ```
+
+2. **CORS** в `backend/main.py` (ограничьте домены):
+   ```python
+   allow_origins=["https://yourdomain.com"]
+   ```
+
+3. **HTTPS** (добавьте SSL сертификаты в nginx.conf)
+
+4. **Мониторинг и логирование**:
+   ```bash
+   docker-compose logs -f > app.log
+   ```
+
+---
+
+## Поддержка
+
+Если возникли проблемы:
+1. Проверьте логи: `docker-compose logs -f`
+2. Убедитесь, что все контейнеры запущены: `docker-compose ps`
+3. Проверьте health check: `curl http://localhost/health`
+4. Попробуйте пересобрать: `docker-compose up -d --build`
+
+---
+
+**Успешного запуска! 🚀**

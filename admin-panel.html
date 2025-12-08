@@ -1,0 +1,1635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaGuard - Админ Панель</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #009688;
+            --primary-dark: #00796b;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+            --info: #2196f3;
+            --dark: #263238;
+            --light: #eceff1;
+            --white: #ffffff;
+            --shadow: 0 2px 8px rgba(0,0,0,0.1);
+            --shadow-lg: 0 4px 16px rgba(0,0,0,0.15);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: var(--white);
+            padding: 20px 30px;
+            border-radius: 12px;
+            box-shadow: var(--shadow-lg);
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .logo h1 {
+            color: var(--primary);
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        .logo-icon {
+            font-size: 36px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: var(--white);
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: var(--white);
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: var(--white);
+        }
+
+        .btn-warning {
+            background: var(--warning);
+            color: var(--white);
+        }
+
+        .btn-info {
+            background: var(--info);
+            color: var(--white);
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--white);
+            padding: 40px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .modal-header {
+            margin-bottom: 25px;
+        }
+
+        .modal-header h2 {
+            color: var(--dark);
+            font-size: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--dark);
+            font-weight: 500;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--light);
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .dashboard {
+            display: none;
+        }
+
+        .dashboard.active {
+            display: block;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: var(--white);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            transition: transform 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .stat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .stat-icon {
+            font-size: 32px;
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stat-icon.temperature { background: #ffebee; }
+        .stat-icon.ph { background: #e3f2fd; }
+        .stat-icon.oxygen { background: #e8f5e9; }
+        .stat-icon.ammonia { background: #fff3e0; }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--dark);
+        }
+
+        .stat-label {
+            color: #757575;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .stat-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+
+        .badge-normal { background: #e8f5e9; color: #2e7d32; }
+        .badge-warning { background: #fff3e0; color: #f57c00; }
+        .badge-critical { background: #ffebee; color: #c62828; }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            padding: 25px;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid var(--light);
+        }
+
+        .card-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--dark);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid var(--light);
+            flex-wrap: wrap;
+        }
+
+        .tab {
+            padding: 12px 24px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: #757575;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .table th {
+            background: var(--light);
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--dark);
+            font-size: 14px;
+        }
+
+        .table td {
+            padding: 12px;
+            border-bottom: 1px solid var(--light);
+            font-size: 14px;
+        }
+
+        .table tr:hover {
+            background: #f5f5f5;
+        }
+
+        .threshold-config {
+            display: grid;
+            gap: 20px;
+        }
+
+        .threshold-item {
+            padding: 20px;
+            border: 2px solid var(--light);
+            border-radius: 8px;
+        }
+
+        .threshold-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .threshold-ranges {
+            display: grid;
+            gap: 10px;
+        }
+
+        .range-row {
+            display: grid;
+            grid-template-columns: 100px 1fr 1fr;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .range-inputs {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .range-input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid var(--light);
+            border-radius: 4px;
+        }
+
+        .alert-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .alert-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border-left: 4px solid;
+            background: var(--light);
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .alert-item:hover {
+            transform: translateX(5px);
+        }
+
+        .alert-item.high {
+            border-left-color: var(--danger);
+            background: #ffebee;
+        }
+
+        .alert-item.medium {
+            border-left-color: var(--warning);
+            background: #fff3e0;
+        }
+
+        .alert-item.low {
+            border-left-color: var(--info);
+            background: #e3f2fd;
+        }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .alert-message {
+            font-size: 14px;
+            color: var(--dark);
+            margin-bottom: 5px;
+        }
+
+        .alert-time {
+            font-size: 12px;
+            color: #757575;
+        }
+
+        .chart-container {
+            height: 300px;
+            margin-top: 20px;
+        }
+
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid var(--light);
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .status-offline {
+            background: #9e9e9e;
+        }
+
+        .quick-actions {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .action-btn {
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            background: var(--white);
+            border-radius: 8px;
+            box-shadow: var(--shadow-lg);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            gap: 15px;
+            min-width: 300px;
+        }
+
+        .notification.show {
+            display: flex;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.success { border-left: 4px solid var(--success); }
+        .notification.error { border-left: 4px solid var(--danger); }
+        .notification.warning { border-left: 4px solid var(--warning); }
+
+        .tab-link {
+            color: var(--primary);
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .tab-link:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 1200px) {
+            .content-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            .range-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .export-section {
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--light);
+            border-radius: 8px;
+        }
+
+        .export-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="logo">
+                <div class="logo-icon">🌊</div>
+                <div>
+                    <h1>AquaGuard</h1>
+                    <p style="color: #757575; font-size: 14px;">Система мониторинга качества воды</p>
+                </div>
+            </div>
+            <div class="user-info" id="userInfo" style="display: none;">
+                <span class="status-indicator" id="wsStatus"></span>
+                <span id="userName">Гость</span>
+                <button class="btn btn-danger" onclick="logout()">Выйти</button>
+            </div>
+        </div>
+
+        <!-- Login/Register Modal -->
+        <div class="modal active" id="authModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="authTitle">Вход в систему</h2>
+                    <p style="color: #757575; margin-top: 10px;" id="authSubtitle">Введите учетные данные для доступа к админ-панели</p>
+                </div>
+
+                <!-- Login Form -->
+                <form id="loginForm" onsubmit="login(event)">
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" class="form-control" id="loginEmail" placeholder="user@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Пароль</label>
+                        <input type="password" class="form-control" id="loginPassword" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">Войти</button>
+                    <p style="text-align: center; margin-top: 15px; color: #757575; font-size: 14px;">
+                        Нет аккаунта? <a href="#" class="tab-link" onclick="showRegisterForm()">Зарегистрироваться</a>
+                    </p>
+                </form>
+
+                <!-- Register Form -->
+                <form id="registerForm" style="display: none;" onsubmit="register(event)">
+                    <div class="form-group">
+                        <label>Полное имя</label>
+                        <input type="text" class="form-control" id="registerName" placeholder="Иван Иванов" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" class="form-control" id="registerEmail" placeholder="user@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Пароль</label>
+                        <input type="password" class="form-control" id="registerPassword" placeholder="Минимум 6 символов" minlength="6" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Подтверждение пароля</label>
+                        <input type="password" class="form-control" id="registerPasswordConfirm" placeholder="Повторите пароль" minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">Зарегистрироваться</button>
+                    <p style="text-align: center; margin-top: 15px; color: #757575; font-size: 14px;">
+                        Уже есть аккаунт? <a href="#" class="tab-link" onclick="showLoginForm()">Войти</a>
+                    </p>
+                </form>
+            </div>
+        </div>
+
+        <!-- Dashboard -->
+        <div class="dashboard" id="dashboard">
+            <!-- Stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div>
+                            <div class="stat-value" id="tempValue">--</div>
+                            <div class="stat-label">Температура</div>
+                            <span class="stat-badge badge-normal" id="tempBadge">Норма</span>
+                        </div>
+                        <div class="stat-icon temperature">🌡️</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div>
+                            <div class="stat-value" id="phValue">--</div>
+                            <div class="stat-label">pH уровень</div>
+                            <span class="stat-badge badge-normal" id="phBadge">Норма</span>
+                        </div>
+                        <div class="stat-icon ph">⚗️</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div>
+                            <div class="stat-value" id="doValue">--</div>
+                            <div class="stat-label">Кислород (мг/л)</div>
+                            <span class="stat-badge badge-normal" id="doBadge">Норма</span>
+                        </div>
+                        <div class="stat-icon oxygen">💨</div>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div>
+                            <div class="stat-value" id="ammoniaValue">--</div>
+                            <div class="stat-label">Аммиак (мг/л)</div>
+                            <span class="stat-badge badge-normal" id="ammoniaBadge">Норма</span>
+                        </div>
+                        <div class="stat-icon ammonia">☠️</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="content-grid">
+                <!-- Left Column -->
+                <div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">Управление системой</h3>
+                            <button class="btn btn-primary" onclick="refreshData()">🔄 Обновить</button>
+                        </div>
+
+                        <div class="tabs">
+                            <button class="tab active" onclick="switchTab(0)">📊 Данные</button>
+                            <button class="tab" onclick="switchTab(1)">⚙️ Пороги</button>
+                            <button class="tab" onclick="switchTab(2)">🔮 Прогнозы</button>
+                            <button class="tab" onclick="switchTab(3)">📈 История</button>
+                            <button class="tab" onclick="switchTab(4)">👥 Пользователи</button>
+                            <button class="tab" onclick="switchTab(5)">📥 Экспорт</button>
+                        </div>
+
+                        <!-- Tab 0: Sensor Data -->
+                        <div class="tab-content active" id="tab0">
+                            <h4 style="margin-bottom: 15px;">Добавить данные сенсора</h4>
+                            <form onsubmit="submitSensorData(event)">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                                    <div class="form-group">
+                                        <label>Температура (°C)</label>
+                                        <input type="number" class="form-control" id="inputTemp" step="0.1" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>pH</label>
+                                        <input type="number" class="form-control" id="inputPh" step="0.1" min="0" max="14" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Кислород (мг/л)</label>
+                                        <input type="number" class="form-control" id="inputDo" step="0.1" min="0" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Аммиак (мг/л)</label>
+                                        <input type="number" class="form-control" id="inputAmmonia" step="0.01" min="0" required>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-success" style="width: 100%;">💾 Отправить данные</button>
+                            </form>
+
+                            <div style="margin-top: 30px;">
+                                <h4 style="margin-bottom: 15px;">Последние измерения</h4>
+                                <div style="max-height: 400px; overflow-y: auto;">
+                                    <table class="table" id="sensorDataTable">
+                                        <thead>
+                                            <tr>
+                                                <th>Время</th>
+                                                <th>Темп.</th>
+                                                <th>pH</th>
+                                                <th>O₂</th>
+                                                <th>NH₃</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tab 1: Thresholds -->
+                        <div class="tab-content" id="tab1">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                                <h4>Настройка порогов</h4>
+                                <button class="btn btn-warning" onclick="resetThresholds()">🔄 Сбросить</button>
+                            </div>
+                            <div class="threshold-config" id="thresholdConfig"></div>
+                            <button class="btn btn-primary" onclick="saveThresholds()" style="width: 100%; margin-top: 20px;">💾 Сохранить пороги</button>
+                        </div>
+
+                        <!-- Tab 2: Predictions -->
+                        <div class="tab-content" id="tab2">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                                <h4>Прогнозы</h4>
+                                <button class="btn btn-info btn-sm" onclick="loadPredictions()">🔄 Обновить</button>
+                            </div>
+                            <div id="predictionsContent"></div>
+                        </div>
+
+                        <!-- Tab 3: History -->
+                        <div class="tab-content" id="tab3">
+                            <h4 style="margin-bottom: 15px;">История данных за 24 часа</h4>
+                            <div class="chart-container">
+                                <canvas id="historyChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Tab 4: User Management -->
+                        <div class="tab-content" id="tab4">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                                <h4>Управление пользователями</h4>
+                                <button class="btn btn-success btn-sm" onclick="loadCurrentUser()">🔄 Обновить</button>
+                            </div>
+                            <div id="userManagement">
+                                <div class="card" style="padding: 20px; background: var(--light);">
+                                    <h5>Текущий пользователь</h5>
+                                    <div id="currentUserInfo"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tab 5: Export -->
+                        <div class="tab-content" id="tab5">
+                            <h4 style="margin-bottom: 15px;">Экспорт данных</h4>
+                            <div class="export-section">
+                                <h5>Выберите период данных:</h5>
+                                <div class="form-group">
+                                    <label>Последние (часов)</label>
+                                    <input type="number" class="form-control" id="exportHours" value="24" min="1">
+                                </div>
+                                <div class="export-options">
+                                    <button class="btn btn-success" onclick="exportSensorData()">📊 Экспорт данных сенсоров</button>
+                                    <button class="btn btn-warning" onclick="exportPredictions()">🔮 Экспорт прогнозов</button>
+                                    <button class="btn btn-danger" onclick="exportAlerts()">🚨 Экспорт алертов</button>
+                                    <button class="btn btn-info" onclick="exportThresholds()">⚙️ Экспорт порогов</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column -->
+                <div>
+                    <!-- Alerts -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">🚨 Уведомления</h3>
+                            <span class="stat-badge badge-warning" id="alertCount">0</span>
+                        </div>
+                        <div class="alert-list" id="alertsList"></div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header">
+                            <h3 class="card-title">⚡ Быстрые действия</h3>
+                        </div>
+                        <div class="quick-actions">
+                            <button class="action-btn btn-primary" onclick="testConnection()">
+                                🔌 Тест API
+                            </button>
+                            <button class="action-btn btn-success" onclick="loadLatestData()">
+                                📊 Последние данные
+                            </button>
+                            <button class="action-btn btn-warning" onclick="clearAllAlerts()">
+                                🗑️ Очистить алерты
+                            </button>
+                            <button class="action-btn btn-info" onclick="showSystemInfo()">
+                                ℹ️ О системе
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- API Status -->
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header">
+                            <h3 class="card-title">🔌 Статус API</h3>
+                        </div>
+                        <div id="apiStatus">
+                            <p>Backend: <span id="backendStatus">проверка...</span></p>
+                            <p>Database: <span id="dbStatus">проверка...</span></p>
+                            <p>WebSocket: <span id="wsStatusText">отключен</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div class="notification" id="notification">
+        <span id="notificationIcon"></span>
+        <div>
+            <div id="notificationMessage"></div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE_URL = window.location.origin + '/api';
+        let authToken = localStorage.getItem('authToken');
+        let currentUser = null;
+        let websocket = null;
+        let historyChart = null;
+
+        // Initialize
+        if (authToken) {
+            checkAuth();
+        }
+
+        // Auth functions
+        function showLoginForm() {
+            document.getElementById('authTitle').textContent = 'Вход в систему';
+            document.getElementById('authSubtitle').textContent = 'Введите учетные данные для доступа';
+            document.getElementById('loginForm').style.display = 'block';
+            document.getElementById('registerForm').style.display = 'none';
+        }
+
+        function showRegisterForm() {
+            document.getElementById('authTitle').textContent = 'Регистрация';
+            document.getElementById('authSubtitle').textContent = 'Создайте новый аккаунт';
+            document.getElementById('loginForm').style.display = 'none';
+            document.getElementById('registerForm').style.display = 'block';
+        }
+
+        async function register(event) {
+            event.preventDefault();
+
+            const name = document.getElementById('registerName').value;
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            const confirmPassword = document.getElementById('registerPasswordConfirm').value;
+
+            if (password !== confirmPassword) {
+                showNotification('Пароли не совпадают', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: email,
+                        password: password,
+                        full_name: name
+                    })
+                });
+
+                if (response.ok) {
+                    showNotification('Регистрация успешна! Теперь войдите в систему', 'success');
+                    showLoginForm();
+                    document.getElementById('loginEmail').value = email;
+                } else {
+                    const error = await response.json();
+                    showNotification(error.detail || 'Ошибка регистрации', 'error');
+                }
+            } catch (error) {
+                showNotification('Ошибка подключения к серверу', 'error');
+            }
+        }
+
+        async function login(event) {
+            event.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    authToken = data.access_token;
+                    localStorage.setItem('authToken', authToken);
+
+                    document.getElementById('authModal').classList.remove('active');
+                    document.getElementById('dashboard').classList.add('active');
+                    document.getElementById('userInfo').style.display = 'flex';
+
+                    await loadUserData();
+                    showNotification('Успешный вход в систему', 'success');
+                    initDashboard();
+                } else {
+                    showNotification('Ошибка входа. Проверьте учетные данные', 'error');
+                }
+            } catch (error) {
+                showNotification('Ошибка подключения к серверу', 'error');
+            }
+        }
+
+        async function checkAuth() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/me`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    document.getElementById('authModal').classList.remove('active');
+                    document.getElementById('dashboard').classList.add('active');
+                    document.getElementById('userInfo').style.display = 'flex';
+                    await loadUserData();
+                    initDashboard();
+                } else {
+                    localStorage.removeItem('authToken');
+                    authToken = null;
+                }
+            } catch (error) {
+                console.error('Auth check failed:', error);
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('authToken');
+            authToken = null;
+            if (websocket) websocket.close();
+            location.reload();
+        }
+
+        async function loadUserData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/me`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                if (response.ok) {
+                    currentUser = await response.json();
+                    document.getElementById('userName').textContent = currentUser.full_name || currentUser.email;
+                }
+            } catch (error) {
+                console.error('Failed to load user data:', error);
+            }
+        }
+
+        // Dashboard
+        async function initDashboard() {
+            await testConnection();
+            loadLatestSensorData();
+            loadThresholds();
+            loadAlerts();
+            loadPredictions();
+            loadSensorDataHistory();
+            loadCurrentUser();
+            connectWebSocket();
+            setInterval(refreshData, 30000);
+        }
+
+        async function refreshData() {
+            await loadLatestSensorData();
+            await loadAlerts();
+            await loadPredictions();
+            await loadSensorDataHistory();
+            showNotification('Данные обновлены', 'success');
+        }
+
+        // Sensor Data
+        async function loadLatestSensorData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/sensor-data/latest`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    updateStats(data);
+                }
+            } catch (error) {
+                console.error('Failed to load sensor data:', error);
+            }
+        }
+
+        function updateStats(data) {
+            document.getElementById('tempValue').textContent = data.temperature.toFixed(1) + '°C';
+            document.getElementById('phValue').textContent = data.ph.toFixed(1);
+            document.getElementById('doValue').textContent = data.dissolved_oxygen.toFixed(1);
+            document.getElementById('ammoniaValue').textContent = data.ammonia.toFixed(2);
+        }
+
+        async function submitSensorData(event) {
+            event.preventDefault();
+
+            const data = {
+                temperature: parseFloat(document.getElementById('inputTemp').value),
+                ph: parseFloat(document.getElementById('inputPh').value),
+                dissolved_oxygen: parseFloat(document.getElementById('inputDo').value),
+                ammonia: parseFloat(document.getElementById('inputAmmonia').value)
+            };
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/sensor-data/ingest`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                if (response.ok) {
+                    showNotification('Данные успешно отправлены', 'success');
+                    event.target.reset();
+                    setTimeout(() => {
+                        loadLatestSensorData();
+                        loadSensorDataHistory();
+                        loadPredictions();
+                    }, 1000);
+                } else {
+                    showNotification('Ошибка отправки данных', 'error');
+                }
+            } catch (error) {
+                showNotification('Ошибка подключения', 'error');
+            }
+        }
+
+        async function loadSensorDataHistory() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/sensor-data/?hours=24&limit=10`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const tbody = document.querySelector('#sensorDataTable tbody');
+                    tbody.innerHTML = data.map(item => `
+                        <tr>
+                            <td>${new Date(item.timestamp).toLocaleString('ru-RU')}</td>
+                            <td>${item.temperature.toFixed(1)}</td>
+                            <td>${item.ph.toFixed(1)}</td>
+                            <td>${item.dissolved_oxygen.toFixed(1)}</td>
+                            <td>${item.ammonia.toFixed(2)}</td>
+                        </tr>
+                    `).join('');
+
+                    // Update chart
+                    await updateHistoryChart(data);
+                }
+            } catch (error) {
+                console.error('Failed to load sensor history:', error);
+            }
+        }
+
+        async function updateHistoryChart(data) {
+            const ctx = document.getElementById('historyChart');
+            if (!ctx) return;
+
+            const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString('ru-RU'));
+            const tempData = data.map(d => d.temperature);
+            const phData = data.map(d => d.ph);
+            const doData = data.map(d => d.dissolved_oxygen);
+            const ammoniaData = data.map(d => d.ammonia);
+
+            if (historyChart) {
+                historyChart.destroy();
+            }
+
+            historyChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels.reverse(),
+                    datasets: [
+                        {
+                            label: 'Температура (°C)',
+                            data: tempData.reverse(),
+                            borderColor: '#f44336',
+                            backgroundColor: 'rgba(244, 67, 54, 0.1)',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'pH',
+                            data: phData.reverse(),
+                            borderColor: '#2196f3',
+                            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'O₂ (мг/л)',
+                            data: doData.reverse(),
+                            borderColor: '#4caf50',
+                            backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'NH₃ (мг/л)',
+                            data: ammoniaData.reverse(),
+                            borderColor: '#ff9800',
+                            backgroundColor: 'rgba(255, 152, 0, 0.1)',
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Thresholds
+        async function loadThresholds() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/thresholds/`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const thresholds = await response.json();
+                    displayThresholds(thresholds);
+                }
+            } catch (error) {
+                console.error('Failed to load thresholds:', error);
+            }
+        }
+
+        function displayThresholds(thresholds) {
+            const params = [
+                { key: 'temperature', name: 'Температура', unit: '°C', icon: '🌡️' },
+                { key: 'ph', name: 'pH', unit: '', icon: '⚗️' },
+                { key: 'dissolved_oxygen', name: 'Кислород', unit: 'мг/л', icon: '💨' },
+                { key: 'ammonia', name: 'Аммиак', unit: 'мг/л', icon: '☠️' }
+            ];
+
+            const container = document.getElementById('thresholdConfig');
+            container.innerHTML = params.map(param => {
+                const threshold = thresholds[param.key];
+                return `
+                    <div class="threshold-item">
+                        <div class="threshold-header">
+                            <h4>${param.icon} ${param.name} ${param.unit ? `(${param.unit})` : ''}</h4>
+                        </div>
+                        <div class="threshold-ranges">
+                            <div class="range-row">
+                                <span style="color: #2e7d32; font-weight: 600;">🟢 Норма</span>
+                                <div class="range-inputs">
+                                    <input type="number" class="range-input" id="${param.key}_min_normal" value="${threshold.min_normal}" step="0.1">
+                                    <span>—</span>
+                                    <input type="number" class="range-input" id="${param.key}_max_normal" value="${threshold.max_normal}" step="0.1">
+                                </div>
+                            </div>
+                            <div class="range-row">
+                                <span style="color: #f57c00; font-weight: 600;">🟠 Внимание</span>
+                                <div class="range-inputs">
+                                    <input type="number" class="range-input" id="${param.key}_min_warning" value="${threshold.min_warning}" step="0.1">
+                                    <span>—</span>
+                                    <input type="number" class="range-input" id="${param.key}_max_warning" value="${threshold.max_warning}" step="0.1">
+                                </div>
+                            </div>
+                            <div class="range-row">
+                                <span style="color: #c62828; font-weight: 600;">🔴 Критично</span>
+                                <div class="range-inputs">
+                                    <input type="number" class="range-input" id="${param.key}_min_critical" value="${threshold.min_critical}" step="0.1">
+                                    <span>—</span>
+                                    <input type="number" class="range-input" id="${param.key}_max_critical" value="${threshold.max_critical}" step="0.1">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function saveThresholds() {
+            const params = ['temperature', 'ph', 'dissolved_oxygen', 'ammonia'];
+            const thresholds = {};
+
+            params.forEach(param => {
+                thresholds[param] = {
+                    min_normal: parseFloat(document.getElementById(`${param}_min_normal`).value),
+                    max_normal: parseFloat(document.getElementById(`${param}_max_normal`).value),
+                    min_warning: parseFloat(document.getElementById(`${param}_min_warning`).value),
+                    max_warning: parseFloat(document.getElementById(`${param}_max_warning`).value),
+                    min_critical: parseFloat(document.getElementById(`${param}_min_critical`).value),
+                    max_critical: parseFloat(document.getElementById(`${param}_max_critical`).value)
+                };
+            });
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/thresholds/`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(thresholds)
+                });
+
+                if (response.ok) {
+                    showNotification('Пороги успешно сохранены', 'success');
+                } else {
+                    showNotification('Ошибка сохранения порогов', 'error');
+                }
+            } catch (error) {
+                showNotification('Ошибка подключения', 'error');
+            }
+        }
+
+        async function resetThresholds() {
+            if (confirm('Вы уверены, что хотите сбросить пороги на значения по умолчанию?')) {
+                try {
+                    const response = await fetch(`${API_BASE_URL}/thresholds/reset`, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+
+                    if (response.ok) {
+                        showNotification('Пороги сброшены на значения по умолчанию', 'success');
+                        await loadThresholds();
+                    }
+                } catch (error) {
+                    showNotification('Ошибка сброса порогов', 'error');
+                }
+            }
+        }
+
+        // Predictions
+        async function loadPredictions() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/predictions/?hours=24&limit=10`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const predictions = await response.json();
+                    displayPredictions(predictions);
+                }
+            } catch (error) {
+                console.error('Failed to load predictions:', error);
+            }
+        }
+
+        function displayPredictions(predictions) {
+            const content = document.getElementById('predictionsContent');
+            if (predictions.length === 0) {
+                content.innerHTML = '<p style="text-align: center; color: #757575;">Нет прогнозов</p>';
+                return;
+            }
+
+            content.innerHTML = `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Время</th>
+                            <th>Аномалия</th>
+                            <th>Тип</th>
+                            <th>Уровень</th>
+                            <th>Уверенность</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${predictions.map(pred => `
+                            <tr>
+                                <td>${new Date(pred.timestamp).toLocaleString('ru-RU')}</td>
+                                <td>${pred.has_anomaly ? '⚠️ Да' : '✅ Нет'}</td>
+                                <td>${pred.anomaly_type || '-'}</td>
+                                <td><span class="stat-badge badge-${pred.severity_level || 'normal'}">${pred.severity_level || 'normal'}</span></td>
+                                <td>${(pred.confidence * 100).toFixed(0)}%</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // Alerts
+        async function loadAlerts() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/alerts/?hours=24&unread_only=true`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const alerts = await response.json();
+                    displayAlerts(alerts);
+                }
+            } catch (error) {
+                console.error('Failed to load alerts:', error);
+            }
+        }
+
+        function displayAlerts(alerts) {
+            const container = document.getElementById('alertsList');
+            const count = document.getElementById('alertCount');
+            count.textContent = alerts.length;
+
+            if (alerts.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #757575; padding: 20px;">Нет уведомлений</p>';
+                return;
+            }
+
+            container.innerHTML = alerts.map(alert => `
+                <div class="alert-item ${alert.severity}" onclick="markAlertAsRead('${alert.id}')">
+                    <div class="alert-header">
+                        <strong>${alert.severity === 'high' ? '🔴' : alert.severity === 'medium' ? '🟠' : '🔵'} ${alert.severity.toUpperCase()}</strong>
+                        <span class="alert-time">${new Date(alert.timestamp).toLocaleTimeString('ru-RU')}</span>
+                    </div>
+                    <div class="alert-message">${alert.message}</div>
+                </div>
+            `).join('');
+        }
+
+        async function markAlertAsRead(alertId) {
+            try {
+                await fetch(`${API_BASE_URL}/alerts/${alertId}/read`, {
+                    method: 'PATCH',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                await loadAlerts();
+            } catch (error) {
+                console.error('Failed to mark alert as read:', error);
+            }
+        }
+
+        async function clearAllAlerts() {
+            if (confirm('Удалить все алерты?')) {
+                try {
+                    const response = await fetch(`${API_BASE_URL}/alerts/?hours=24&unread_only=false`, {
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+
+                    if (response.ok) {
+                        const alerts = await response.json();
+                        for (const alert of alerts) {
+                            await fetch(`${API_BASE_URL}/alerts/${alert.id}`, {
+                                method: 'DELETE',
+                                headers: { 'Authorization': `Bearer ${authToken}` }
+                            });
+                        }
+                        showNotification('Все алерты удалены', 'success');
+                        await loadAlerts();
+                    }
+                } catch (error) {
+                    showNotification('Ошибка удаления алертов', 'error');
+                }
+            }
+        }
+
+        // User Management
+        async function loadCurrentUser() {
+            const container = document.getElementById('currentUserInfo');
+            if (currentUser) {
+                container.innerHTML = `
+                    <div style="margin-top: 15px;">
+                        <p><strong>ID:</strong> ${currentUser.id}</p>
+                        <p><strong>Email:</strong> ${currentUser.email}</p>
+                        <p><strong>Имя:</strong> ${currentUser.full_name}</p>
+                        <p><strong>Создан:</strong> ${new Date(currentUser.created_at).toLocaleString('ru-RU')}</p>
+                        <p><strong>Статус:</strong> ${currentUser.is_active ? '🟢 Активен' : '🔴 Неактивен'}</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Export functions
+        async function exportSensorData() {
+            const hours = parseInt(document.getElementById('exportHours').value) || 24;
+            try {
+                const response = await fetch(`${API_BASE_URL}/sensor-data/?hours=${hours}&limit=10000`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    downloadJSON(data, `sensor_data_${hours}h.json`);
+                    showNotification(`Экспортировано ${data.length} записей`, 'success');
+                }
+            } catch (error) {
+                showNotification('Ошибка экспорта', 'error');
+            }
+        }
+
+        async function exportPredictions() {
+            const hours = parseInt(document.getElementById('exportHours').value) || 24;
+            try {
+                const response = await fetch(`${API_BASE_URL}/predictions/?hours=${hours}&limit=10000`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    downloadJSON(data, `predictions_${hours}h.json`);
+                    showNotification(`Экспортировано ${data.length} прогнозов`, 'success');
+                }
+            } catch (error) {
+                showNotification('Ошибка экспорта', 'error');
+            }
+        }
+
+        async function exportAlerts() {
+            const hours = parseInt(document.getElementById('exportHours').value) || 24;
+            try {
+                const response = await fetch(`${API_BASE_URL}/alerts/?hours=${hours}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    downloadJSON(data, `alerts_${hours}h.json`);
+                    showNotification(`Экспортировано ${data.length} алертов`, 'success');
+                }
+            } catch (error) {
+                showNotification('Ошибка экспорта', 'error');
+            }
+        }
+
+        async function exportThresholds() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/thresholds/`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    downloadJSON(data, 'thresholds.json');
+                    showNotification('Пороги экспортированы', 'success');
+                }
+            } catch (error) {
+                showNotification('Ошибка экспорта', 'error');
+            }
+        }
+
+        function downloadJSON(data, filename) {
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // WebSocket
+        function connectWebSocket() {
+            if (!authToken) return;
+
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}`;
+            websocket = new WebSocket(`${wsUrl}/ws?token=${authToken}`);
+
+            websocket.onopen = () => {
+                console.log('WebSocket connected');
+                document.getElementById('wsStatus').className = 'status-indicator status-online';
+                document.getElementById('wsStatusText').textContent = 'подключен';
+                document.getElementById('wsStatusText').style.color = 'var(--success)';
+            };
+
+            websocket.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                handleWebSocketMessage(message);
+            };
+
+            websocket.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+
+            websocket.onclose = () => {
+                console.log('WebSocket disconnected');
+                document.getElementById('wsStatus').className = 'status-indicator status-offline';
+                document.getElementById('wsStatusText').textContent = 'отключен';
+                document.getElementById('wsStatusText').style.color = '#9e9e9e';
+                setTimeout(connectWebSocket, 5000);
+            };
+        }
+
+        function handleWebSocketMessage(message) {
+            if (message.type === 'new_prediction') {
+                showNotification('Новый прогноз получен', 'warning');
+                loadPredictions();
+                loadLatestSensorData();
+            } else if (message.type === 'new_alert') {
+                showNotification(`Новое уведомление: ${message.data.severity}`, 'warning');
+                loadAlerts();
+            }
+        }
+
+        // Tabs
+        function switchTab(index) {
+            document.querySelectorAll('.tab').forEach((tab, i) => {
+                tab.classList.toggle('active', i === index);
+            });
+            document.querySelectorAll('.tab-content').forEach((content, i) => {
+                content.classList.toggle('active', i === index);
+            });
+
+            // Load data when switching to history tab
+            if (index === 3) {
+                loadSensorDataHistory();
+            }
+        }
+
+        // Quick Actions
+        async function testConnection() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/health`);
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('backendStatus').textContent = '🟢 ' + data.status;
+                    document.getElementById('backendStatus').style.color = 'var(--success)';
+                    document.getElementById('dbStatus').textContent = '🟢 ' + data.database;
+                    document.getElementById('dbStatus').style.color = 'var(--success)';
+                    showNotification(`Подключение успешно. База данных: ${data.database}`, 'success');
+                } else {
+                    document.getElementById('backendStatus').textContent = '🔴 error';
+                    document.getElementById('backendStatus').style.color = 'var(--danger)';
+                }
+            } catch (error) {
+                document.getElementById('backendStatus').textContent = '🔴 offline';
+                document.getElementById('backendStatus').style.color = 'var(--danger)';
+                showNotification('Ошибка подключения к серверу', 'error');
+            }
+        }
+
+        async function loadLatestData() {
+            await loadLatestSensorData();
+            await loadSensorDataHistory();
+            showNotification('Последние данные загружены', 'success');
+        }
+
+        function showSystemInfo() {
+            const info = `
+AquaGuard v1.1.0
+Система мониторинга качества воды
+
+Backend: FastAPI
+Database: MongoDB
+ML: TensorFlow LSTM
+Frontend: Vanilla JS + Chart.js
+
+Текущий пользователь: ${currentUser?.full_name || 'Unknown'}
+WebSocket: ${websocket?.readyState === 1 ? 'Подключен' : 'Отключен'}
+            `.trim();
+
+            alert(info);
+        }
+
+        // Notifications
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            const icon = document.getElementById('notificationIcon');
+            const msg = document.getElementById('notificationMessage');
+
+            const icons = {
+                success: '✅',
+                error: '❌',
+                warning: '⚠️'
+            };
+
+            icon.textContent = icons[type] || '📢';
+            msg.textContent = message;
+            notification.className = `notification ${type} show`;
+
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

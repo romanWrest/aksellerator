@@ -17,9 +17,8 @@ pip-delete-this-directory.txt
 *.h5
 *.pkl
 
-# Environment
-.env
-.env.local
+# .md
+*.md
 
 # IDE
 .vscode/
